@@ -1,0 +1,369 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function userDocPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function hasUserProfile() {
+      return isSignedIn() && exists(userDocPath());
+    }
+
+    function userRole() {
+      return hasUserProfile() ? get(userDocPath()).data.role : 'member';
+    }
+
+    function isActiveUser() {
+      return isSignedIn() && (
+        request.auth.uid == 'Z8JcZDWuS3T4gwPmtCL1ugFpL1p2' ||
+        (hasUserProfile() && get(userDocPath()).data.active == true)
+      );
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() && (
+        request.auth.uid == 'Z8JcZDWuS3T4gwPmtCL1ugFpL1p2' ||
+        (hasUserProfile() && get(userDocPath()).data.active == true && get(userDocPath()).data.role == 'super_admin')
+      );
+    }
+
+    function isAdmin() {
+      return isActiveUser() && (isSuperAdmin() || userRole() == 'admin');
+    }
+
+    function isAccountant() {
+      return isActiveUser() && (isAdmin() || userRole() == 'accountant');
+    }
+
+    function isCommittee() {
+      return isActiveUser() && (isAdmin() || userRole() == 'committee');
+    }
+
+    function isCollector() {
+      return isActiveUser() && (isAdmin() || userRole() == 'collector');
+    }
+
+    function isBusinessManager(businessId) {
+      return isActiveUser() && (
+        isAdmin() ||
+        (userRole() == 'business_manager' &&
+         hasUserProfile() &&
+         businessId in get(userDocPath()).data.assignedBusinessIds)
+      );
+    }
+
+    function isAnyBusinessManager() {
+      return isActiveUser() && userRole() == 'business_manager';
+    }
+
+    function isFinanceViewer() {
+      return isActiveUser() && userRole() in ['super_admin', 'admin', 'accountant', 'committee'];
+    }
+
+    function isStaff() {
+      return isActiveUser() && userRole() in ['super_admin', 'admin', 'committee', 'accountant', 'business_manager', 'collector'];
+    }
+
+    function isValidRole(role) {
+      return role in ['super_admin', 'admin', 'committee', 'accountant', 'business_manager', 'collector', 'member'];
+    }
+
+    function isValidUserProfile(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.email is string && data.email.size() <= 200 &&
+             data.displayName is string && data.displayName.size() <= 120 &&
+             isValidRole(data.role) &&
+             data.organizationId is string && data.organizationId.size() >= 1 && data.organizationId.size() <= 64 &&
+             data.active is bool &&
+             (!('memberId' in data) || (data.memberId is string && data.memberId.size() <= 128)) &&
+             (!('assignedBusinessIds' in data) || (data.assignedBusinessIds is list && data.assignedBusinessIds.size() <= 50)) &&
+             (!('fcmTokens' in data) || (data.fcmTokens is list && data.fcmTokens.size() <= 20));
+    }
+
+    // 1. USERS & RBAC ROLES
+    match /users/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isAdmin() || isCommittee());
+      allow list: if isSignedIn() && (isSuperAdmin() || isAdmin() || isCommittee());
+
+      // Super Admin can create any user; Super Admin UID can bootstrap own super_admin profile;
+      // Regular newly signed-in user can only bootstrap own profile with role == 'member'
+      allow create: if isValidId(uid) && isSignedIn() && isValidUserProfile(incoming()) &&
+                       incoming().uid == uid &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       (
+                         isSuperAdmin() ||
+                         (request.auth.uid == 'Z8JcZDWuS3T4gwPmtCL1ugFpL1p2' && uid == 'Z8JcZDWuS3T4gwPmtCL1ugFpL1p2' && incoming().role == 'super_admin') ||
+                         (request.auth.uid == uid && incoming().role == 'member' && incoming().active == true)
+                       );
+
+      allow update: if isValidId(uid) && isSignedIn() && isValidUserProfile(incoming()) &&
+                       incoming().uid == existing().uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isSuperAdmin() ||
+                         (request.auth.uid == uid &&
+                          incoming().role == existing().role &&
+                          incoming().active == existing().active &&
+                          incoming().organizationId == existing().organizationId &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'fcmTokens', 'updatedAt']))
+                       );
+
+      allow delete: if isValidId(uid) && isSuperAdmin() && uid != 'Z8JcZDWuS3T4gwPmtCL1ugFpL1p2';
+    }
+
+    // 2. ORGANIZATIONS
+    match /organizations/{orgId} {
+      allow get, list: if isActiveUser();
+      allow create, update: if isValidId(orgId) && isSuperAdmin() &&
+                               incoming().name is string && incoming().name.size() >= 2 && incoming().name.size() <= 120 &&
+                               incoming().monthlyDueAmountPoisha is int && incoming().monthlyDueAmountPoisha >= 0;
+      allow delete: if false;
+    }
+
+    // 3. BUSINESSES
+    match /businesses/{businessId} {
+      allow get, list: if isActiveUser();
+      allow create: if isValidId(businessId) && isAdmin() &&
+                       incoming().organizationId is string && incoming().organizationId.size() <= 64 &&
+                       incoming().name is string && incoming().name.size() >= 2 && incoming().name.size() <= 120 &&
+                       incoming().allocatedCapitalPoisha is int && incoming().allocatedCapitalPoisha >= 0 &&
+                       incoming().totalIncomePoisha == 0 && incoming().totalExpensePoisha == 0 &&
+                       incoming().status in ['ACTIVE', 'INACTIVE'] &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+      allow update: if isValidId(businessId) && isAdmin() &&
+                       incoming().organizationId == existing().organizationId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().totalIncomePoisha == existing().totalIncomePoisha &&
+                       incoming().totalExpensePoisha == existing().totalExpensePoisha &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'managerUid', 'managerName', 'allocatedCapitalPoisha', 'status', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 4. MEMBERS
+    match /members/{memberId} {
+      allow get: if isValidId(memberId) && isActiveUser() && (isStaff() || existing().uid == request.auth.uid);
+      allow list: if isActiveUser() && (isStaff() || resource.data.uid == request.auth.uid);
+
+      allow create: if isValidId(memberId) && isCommittee() &&
+                       incoming().organizationId is string && incoming().organizationId.size() <= 64 &&
+                       incoming().memberCode is string && incoming().memberCode.size() >= 2 && incoming().memberCode.size() <= 30 &&
+                       incoming().fullName is string && incoming().fullName.size() >= 2 && incoming().fullName.size() <= 120 &&
+                       incoming().phone is string && incoming().phone.size() >= 6 && incoming().phone.size() <= 30 &&
+                       incoming().totalCapitalPoisha is int && incoming().totalCapitalPoisha == 0 &&
+                       incoming().totalProfitEarnedPoisha is int && incoming().totalProfitEarnedPoisha == 0 &&
+                       incoming().advanceDepositPoisha is int && incoming().advanceDepositPoisha == 0 &&
+                       incoming().status in ['ACTIVE', 'INACTIVE'] &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+
+      // Capital / profit / advance fields can ONLY be changed by Cloud Functions (Admin SDK)
+      allow update: if isValidId(memberId) && isCommittee() &&
+                       incoming().organizationId == existing().organizationId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().totalCapitalPoisha == existing().totalCapitalPoisha &&
+                       incoming().totalProfitEarnedPoisha == existing().totalProfitEarnedPoisha &&
+                       incoming().advanceDepositPoisha == existing().advanceDepositPoisha &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'fullName', 'photoUrl', 'phone', 'email', 'nidNumber', 'address', 'joiningDate', 'status', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // 5. COMMITTEE MEMBERS
+    match /committee_members/{committeeId} {
+      allow get, list: if isActiveUser();
+      allow create, update: if isValidId(committeeId) && isCommittee() &&
+                               incoming().organizationId is string &&
+                               incoming().memberId is string &&
+                               incoming().memberName is string && incoming().memberName.size() <= 120 &&
+                               incoming().designation is string && incoming().designation.size() >= 2 && incoming().designation.size() <= 80 &&
+                               incoming().active is bool;
+      allow delete: if isValidId(committeeId) && isSuperAdmin();
+    }
+
+    // 6. FINANCIAL ACCOUNTS (CASH & BANKS)
+    match /accounts/{accountId} {
+      allow get, list: if isActiveUser();
+      allow create: if isValidId(accountId) && isAccountant() &&
+                       incoming().organizationId is string &&
+                       incoming().name is string && incoming().name.size() >= 2 && incoming().name.size() <= 100 &&
+                       incoming().accountType in ['CASH', 'BANK'] &&
+                       incoming().balancePoisha == 0 &&
+                       incoming().active is bool &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+      // Account balancePoisha can ONLY be mutated by Cloud Functions
+      allow update: if isValidId(accountId) && isAccountant() &&
+                       incoming().organizationId == existing().organizationId &&
+                       incoming().balancePoisha == existing().balancePoisha &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'bankName', 'accountNumber', 'branchName', 'lastReconciledBalancePoisha', 'lastReconciledAt', 'active', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 7. TRANSACTIONS (MAKER-CHECKER: Client submits PENDING only; Cloud Functions post/reject/reverse)
+    match /transactions/{txId} {
+      allow get: if isValidId(txId) && isActiveUser() && (
+        isFinanceViewer() ||
+        existing().submitterId == request.auth.uid ||
+        (isAnyBusinessManager() && isBusinessManager(existing().businessId))
+      );
+      allow list: if isActiveUser() && (
+        isFinanceViewer() ||
+        resource.data.submitterId == request.auth.uid ||
+        (isAnyBusinessManager() && resource.data.businessId in get(userDocPath()).data.assignedBusinessIds)
+      );
+
+      allow create: if isValidId(txId) && isActiveUser() &&
+                       incoming().organizationId is string &&
+                       incoming().txType in ['INCOME', 'EXPENSE', 'TRANSFER', 'INVESTMENT', 'WITHDRAWAL', 'LOAN_DISBURSEMENT', 'LOAN_REPAYMENT', 'MONTHLY_DUE', 'PROFIT_DISTRIBUTION'] &&
+                       incoming().amountPoisha is int && incoming().amountPoisha > 0 &&
+                       incoming().status == 'PENDING' &&
+                       incoming().submitterId == request.auth.uid &&
+                       incoming().idempotencyKey is string && incoming().idempotencyKey.size() >= 8 && incoming().idempotencyKey.size() <= 128 &&
+                       !('approverId' in incoming()) &&
+                       !('postedAt' in incoming()) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       (
+                         isAdmin() ||
+                         (isAccountant() && incoming().txType in ['INCOME', 'EXPENSE', 'TRANSFER', 'INVESTMENT', 'WITHDRAWAL']) ||
+                         (isCollector() && incoming().txType in ['MONTHLY_DUE', 'LOAN_REPAYMENT', 'INVESTMENT']) ||
+                         (isAnyBusinessManager() && incoming().txType in ['INCOME', 'EXPENSE'] && isBusinessManager(incoming().businessId))
+                       );
+
+      // Posted/rejected/reversed transitions are exclusively executed by Cloud Functions
+      allow update, delete: if false;
+    }
+
+    // 8. JOURNAL ENTRIES (STRICTLY IMMUTABLE, CLOUD FUNCTION WRITE ONLY)
+    match /journal_entries/{entryId} {
+      allow get, list: if isActiveUser() && (isFinanceViewer() || isAnyBusinessManager());
+      allow create, update, delete: if false;
+    }
+
+    // 9. BANK RECONCILIATIONS
+    match /bank_reconciliations/{recId} {
+      allow get, list: if isAccountant();
+      allow create: if isValidId(recId) && isAccountant() &&
+                       incoming().organizationId is string &&
+                       incoming().accountId is string &&
+                       incoming().bankStatementBalancePoisha is int &&
+                       incoming().bookBalancePoisha is int &&
+                       incoming().differencePoisha is int &&
+                       incoming().reconciledBy == request.auth.uid &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+      allow update, delete: if false;
+    }
+
+    // 10. LOANS
+    match /loans/{loanId} {
+      allow get: if isValidId(loanId) && isActiveUser() && (
+        isStaff() || existing().memberUid == request.auth.uid || existing().submitterId == request.auth.uid
+      );
+      allow list: if isActiveUser() && (
+        isStaff() || resource.data.memberUid == request.auth.uid || resource.data.submitterId == request.auth.uid
+      );
+      // Members/Committee/Admin can apply for a PENDING loan; approval & disbursement happen in Cloud Functions
+      allow create: if isValidId(loanId) && isActiveUser() &&
+                       incoming().organizationId is string &&
+                       incoming().memberId is string &&
+                       incoming().principalPoisha is int && incoming().principalPoisha > 0 &&
+                       incoming().installmentCount is int && incoming().installmentCount >= 1 && incoming().installmentCount <= 120 &&
+                       incoming().status == 'PENDING' &&
+                       incoming().paidPoisha == 0 &&
+                       incoming().submitterId == request.auth.uid &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+      allow update, delete: if false;
+    }
+
+    // 11. MONTHLY DUES
+    match /dues/{dueId} {
+      allow get: if isValidId(dueId) && isActiveUser() && (isStaff() || existing().memberUid == request.auth.uid);
+      allow list: if isActiveUser() && (isStaff() || resource.data.memberUid == request.auth.uid);
+      // Dues collection & updates happen via Cloud Functions for atomic cash/bank + journal posting
+      allow create, update, delete: if false;
+    }
+
+    // 12. PROFIT DISTRIBUTIONS
+    match /profit_distributions/{distId} {
+      allow get, list: if isActiveUser();
+      // Profit distribution calculation & execution happen exclusively in Cloud Functions
+      allow create, update, delete: if false;
+    }
+
+    // 13. MEETINGS
+    match /meetings/{meetingId} {
+      allow get, list: if isActiveUser();
+      allow create, update: if isValidId(meetingId) && isCommittee() &&
+                               incoming().organizationId is string &&
+                               incoming().title is string && incoming().title.size() >= 2 && incoming().title.size() <= 150 &&
+                               incoming().status in ['SCHEDULED', 'COMPLETED'] &&
+                               incoming().createdBy is string;
+      allow delete: if isValidId(meetingId) && isSuperAdmin();
+    }
+
+    // 14. NOTICES
+    match /notices/{noticeId} {
+      allow get, list: if isActiveUser();
+      allow create: if isValidId(noticeId) && (isCommittee() || isAdmin()) &&
+                       incoming().organizationId is string &&
+                       incoming().title is string && incoming().title.size() >= 2 && incoming().title.size() <= 160 &&
+                       incoming().body is string && incoming().body.size() >= 2 && incoming().body.size() <= 3000 &&
+                       incoming().priority in ['NORMAL', 'URGENT'] &&
+                       incoming().publishedBy == request.auth.uid &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+      allow update: if false;
+      allow delete: if isValidId(noticeId) && isAdmin();
+    }
+
+    // 15. MEMBER QUESTIONS, COMPLAINTS & SUGGESTIONS
+    match /feedback/{feedbackId} {
+      allow get: if isValidId(feedbackId) && isActiveUser() && (
+        existing().visibilityPublic == true || existing().authorUid == request.auth.uid || isCommittee()
+      );
+      allow list: if isActiveUser() && (
+        isCommittee() || resource.data.visibilityPublic == true || resource.data.authorUid == request.auth.uid
+      );
+      allow create: if isValidId(feedbackId) && isActiveUser() &&
+                       incoming().organizationId is string &&
+                       incoming().authorUid == request.auth.uid &&
+                       incoming().feedbackType in ['QUESTION', 'COMPLAINT', 'SUGGESTION'] &&
+                       incoming().subject is string && incoming().subject.size() >= 2 && incoming().subject.size() <= 150 &&
+                       incoming().message is string && incoming().message.size() >= 2 && incoming().message.size() <= 2000 &&
+                       incoming().visibilityPublic is bool &&
+                       incoming().status == 'OPEN' &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+      allow update: if isValidId(feedbackId) && isCommittee() &&
+                       incoming().authorUid == existing().authorUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().status in ['OPEN', 'REPLIED', 'RESOLVED'] &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminReply', 'repliedBy', 'updatedAt']);
+      allow delete: if isValidId(feedbackId) && (isSuperAdmin() || (isSignedIn() && existing().authorUid == request.auth.uid));
+    }
+
+    // 16. AUDIT LOGS (IMMUTABLE, SERVER-ONLY WRITE)
+    match /audit_logs/{logId} {
+      allow get, list: if isActiveUser() && isSuperAdmin();
+      allow create, update, delete: if false;
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "project_info": {
+    "project_number": "709207409072",
+    "firebase_url": "https://bondon-business-group-default-rtdb.firebaseio.com",
+    "project_id": "bondon-business-group",
+    "storage_bucket": "bondon-business-group.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:709207409072:android:3f1edce68ef243643e1675",
+        "android_client_info": {
+          "package_name": "com.bbg"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "709207409072-2n5ir51fqktvch8qbd0pvmcubjs1cuhb.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCOJ9bIzJcwXQa3ePFhGf-Q4QquRKW6joM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "709207409072-2n5ir51fqktvch8qbd0pvmcubjs1cuhb.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

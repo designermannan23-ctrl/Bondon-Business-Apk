@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bondhon_emerald">#0D6E4F</color>
+    <color name="bondhon_emerald_dark">#084C36</color>
+    <color name="bondhon_gold">#D49B27</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="black">#FF000000</color>
+</resources>

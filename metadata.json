@@ -1,0 +1,6 @@
+{
+  "name": "বন্ধন বিজনেস গ্রুপ",
+  "description": "বন্ধন বিজনেস গ্রুপ ম্যানেজমেন্ট - সম্মিলিত বিনিয়োগ, স্বচ্ছ হিসাব, দ্বি-তরফা অ্যাকাউন্টিং, ঋণ ও মুনাফা বণ্টন ব্যবস্থাপনা",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

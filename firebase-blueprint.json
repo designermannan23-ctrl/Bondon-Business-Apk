@@ -1,0 +1,353 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user role and access control record",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": {
+          "type": "string",
+          "enum": ["super_admin", "admin", "committee", "accountant", "business_manager", "collector", "member"]
+        },
+        "organizationId": { "type": "string" },
+        "memberId": { "type": "string" },
+        "assignedBusinessIds": { "type": "array" },
+        "fcmTokens": { "type": "array" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "organizationId", "active", "createdAt"]
+    },
+    "Organization": {
+      "title": "Organization",
+      "description": "Parent organization configuration and reserve balances in Poisha",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "tagline": { "type": "string" },
+        "monthlyDueAmountPoisha": { "type": "integer" },
+        "retainedEarningsPoisha": { "type": "integer" },
+        "reserveFundPoisha": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "monthlyDueAmountPoisha"]
+    },
+    "Business": {
+      "title": "Business",
+      "description": "Isolated business unit under the parent organization",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "managerUid": { "type": "string" },
+        "managerName": { "type": "string" },
+        "allocatedCapitalPoisha": { "type": "integer" },
+        "totalIncomePoisha": { "type": "integer" },
+        "totalExpensePoisha": { "type": "integer" },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "name", "allocatedCapitalPoisha", "status", "createdAt"]
+    },
+    "Member": {
+      "title": "Member",
+      "description": "Group member profile and capital summary in integer Poisha",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "uid": { "type": "string" },
+        "memberCode": { "type": "string" },
+        "fullName": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "nidNumber": { "type": "string" },
+        "address": { "type": "string" },
+        "joiningDate": { "type": "string" },
+        "totalCapitalPoisha": { "type": "integer" },
+        "totalProfitEarnedPoisha": { "type": "integer" },
+        "advanceDepositPoisha": { "type": "integer" },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "memberCode", "fullName", "phone", "totalCapitalPoisha", "status", "createdAt"]
+    },
+    "CommitteeMember": {
+      "title": "CommitteeMember",
+      "description": "Executive committee designation and tenure record",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "memberId": { "type": "string" },
+        "memberName": { "type": "string" },
+        "designation": { "type": "string" },
+        "tenureStart": { "type": "string" },
+        "tenureEnd": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "memberId", "memberName", "designation", "tenureStart", "active", "createdAt"]
+    },
+    "FinancialAccount": {
+      "title": "FinancialAccount",
+      "description": "Cash or Bank account ledger with official posted balance in Poisha",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "businessId": { "type": "string" },
+        "name": { "type": "string" },
+        "accountType": { "type": "string", "enum": ["CASH", "BANK"] },
+        "bankName": { "type": "string" },
+        "accountNumber": { "type": "string" },
+        "branchName": { "type": "string" },
+        "balancePoisha": { "type": "integer" },
+        "lastReconciledBalancePoisha": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "name", "accountType", "balancePoisha", "active", "createdAt"]
+    },
+    "FinancialTransaction": {
+      "title": "FinancialTransaction",
+      "description": "Maker-checker pending/posted transaction before affecting balances",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "businessId": { "type": "string" },
+        "txType": {
+          "type": "string",
+          "enum": ["INCOME", "EXPENSE", "TRANSFER", "INVESTMENT", "WITHDRAWAL", "LOAN_DISBURSEMENT", "LOAN_REPAYMENT", "MONTHLY_DUE", "PROFIT_DISTRIBUTION", "REVERSAL"]
+        },
+        "category": { "type": "string" },
+        "voucherNumber": { "type": "string" },
+        "description": { "type": "string" },
+        "receiptUrl": { "type": "string" },
+        "amountPoisha": { "type": "integer" },
+        "debitAccountId": { "type": "string" },
+        "creditAccountId": { "type": "string" },
+        "debitAccountName": { "type": "string" },
+        "creditAccountName": { "type": "string" },
+        "memberId": { "type": "string" },
+        "memberName": { "type": "string" },
+        "loanId": { "type": "string" },
+        "dueMonth": { "type": "string" },
+        "reversedTxId": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "POSTED", "REJECTED", "REVERSED"] },
+        "submitterId": { "type": "string" },
+        "submitterName": { "type": "string" },
+        "approverId": { "type": "string" },
+        "approverName": { "type": "string" },
+        "rejectionReason": { "type": "string" },
+        "idempotencyKey": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "postedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "txType", "amountPoisha", "status", "submitterId", "idempotencyKey", "createdAt"]
+    },
+    "JournalEntry": {
+      "title": "JournalEntry",
+      "description": "Immutable posted double-entry accounting journal (totalDebitPoisha == totalCreditPoisha)",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "businessId": { "type": "string" },
+        "transactionId": { "type": "string" },
+        "voucherNumber": { "type": "string" },
+        "description": { "type": "string" },
+        "entryType": { "type": "string", "enum": ["STANDARD", "REVERSAL"] },
+        "reversedEntryId": { "type": "string" },
+        "lines": { "type": "array" },
+        "totalDebitPoisha": { "type": "integer" },
+        "totalCreditPoisha": { "type": "integer" },
+        "createdBy": { "type": "string" },
+        "approvedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "transactionId", "entryType", "lines", "totalDebitPoisha", "totalCreditPoisha", "createdAt"]
+    },
+    "BankReconciliation": {
+      "title": "BankReconciliation",
+      "description": "Bankbook vs statement reconciliation record",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "accountId": { "type": "string" },
+        "accountName": { "type": "string" },
+        "statementDate": { "type": "string" },
+        "bankStatementBalancePoisha": { "type": "integer" },
+        "bookBalancePoisha": { "type": "integer" },
+        "differencePoisha": { "type": "integer" },
+        "notes": { "type": "string" },
+        "reconciledBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "accountId", "statementDate", "bankStatementBalancePoisha", "bookBalancePoisha", "reconciledBy", "createdAt"]
+    },
+    "Loan": {
+      "title": "Loan",
+      "description": "Member loan application, disbursement, and installment schedule",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "memberId": { "type": "string" },
+        "memberUid": { "type": "string" },
+        "memberName": { "type": "string" },
+        "principalPoisha": { "type": "integer" },
+        "interestRateBps": { "type": "integer" },
+        "totalPayablePoisha": { "type": "integer" },
+        "paidPoisha": { "type": "integer" },
+        "remainingPoisha": { "type": "integer" },
+        "installmentCount": { "type": "integer" },
+        "installmentAmountPoisha": { "type": "integer" },
+        "disbursementAccountId": { "type": "string" },
+        "purpose": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "DISBURSED", "COMPLETED", "REJECTED"] },
+        "schedule": { "type": "array" },
+        "submitterId": { "type": "string" },
+        "approverId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "memberId", "memberName", "principalPoisha", "totalPayablePoisha", "installmentCount", "status", "submitterId", "createdAt"]
+    },
+    "MonthlyDue": {
+      "title": "MonthlyDue",
+      "description": "Monthly member due and collection receipt record",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "memberId": { "type": "string" },
+        "memberUid": { "type": "string" },
+        "memberName": { "type": "string" },
+        "monthKey": { "type": "string" },
+        "dueAmountPoisha": { "type": "integer" },
+        "paidAmountPoisha": { "type": "integer" },
+        "status": { "type": "string", "enum": ["DUE", "PARTIAL", "PAID"] },
+        "receiptNumber": { "type": "string" },
+        "collectedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "memberId", "monthKey", "dueAmountPoisha", "paidAmountPoisha", "status", "createdAt"]
+    },
+    "ProfitDistribution": {
+      "title": "ProfitDistribution",
+      "description": "Approved profit-sharing run totaling 100%",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "periodLabel": { "type": "string" },
+        "totalProfitPoisha": { "type": "integer" },
+        "memberSharePercent": { "type": "integer" },
+        "reserveFundPercent": { "type": "integer" },
+        "reinvestmentPercent": { "type": "integer" },
+        "memberSharePoisha": { "type": "integer" },
+        "reserveFundPoisha": { "type": "integer" },
+        "reinvestmentPoisha": { "type": "integer" },
+        "recipientCount": { "type": "integer" },
+        "executedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "periodLabel", "totalProfitPoisha", "memberSharePercent", "reserveFundPercent", "reinvestmentPercent", "executedBy", "createdAt"]
+    },
+    "Meeting": {
+      "title": "Meeting",
+      "description": "Organization meeting schedule, attendance, minutes, and decisions",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "title": { "type": "string" },
+        "agenda": { "type": "string" },
+        "scheduledAt": { "type": "string" },
+        "location": { "type": "string" },
+        "attendeeMemberIds": { "type": "array" },
+        "minutes": { "type": "string" },
+        "decisions": { "type": "string" },
+        "status": { "type": "string", "enum": ["SCHEDULED", "COMPLETED"] },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "title", "scheduledAt", "status", "createdBy", "createdAt"]
+    },
+    "Notice": {
+      "title": "Notice",
+      "description": "Organization notice board entry triggering FCM",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "priority": { "type": "string", "enum": ["NORMAL", "URGENT"] },
+        "publishedBy": { "type": "string" },
+        "publishedByName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "title", "body", "priority", "publishedBy", "createdAt"]
+    },
+    "MemberFeedback": {
+      "title": "MemberFeedback",
+      "description": "Member questions, complaints, and suggestions with privacy toggle",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "authorUid": { "type": "string" },
+        "authorName": { "type": "string" },
+        "feedbackType": { "type": "string", "enum": ["QUESTION", "COMPLAINT", "SUGGESTION"] },
+        "subject": { "type": "string" },
+        "message": { "type": "string" },
+        "visibilityPublic": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["OPEN", "REPLIED", "RESOLVED"] },
+        "adminReply": { "type": "string" },
+        "repliedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "authorUid", "feedbackType", "subject", "message", "visibilityPublic", "status", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable audit log for every financial and administrative action",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "actorRole": { "type": "string" },
+        "action": { "type": "string" },
+        "targetCollection": { "type": "string" },
+        "targetId": { "type": "string" },
+        "details": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "actorUid", "action", "targetCollection", "targetId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "User authentication profiles and RBAC roles" },
+    "/organizations/{orgId}": { "schema": { "$ref": "#/entities/Organization" }, "description": "Parent organization settings and reserves" },
+    "/businesses/{businessId}": { "schema": { "$ref": "#/entities/Business" }, "description": "Multi-business profiles and isolated summary totals" },
+    "/members/{memberId}": { "schema": { "$ref": "#/entities/Member" }, "description": "Member registry, investments, and profit earned" },
+    "/committee_members/{committeeId}": { "schema": { "$ref": "#/entities/CommitteeMember" }, "description": "Executive committee members and tenure" },
+    "/accounts/{accountId}": { "schema": { "$ref": "#/entities/FinancialAccount" }, "description": "Cash and Bank accounts" },
+    "/transactions/{txId}": { "schema": { "$ref": "#/entities/FinancialTransaction" }, "description": "Financial submissions with maker-checker workflow" },
+    "/journal_entries/{entryId}": { "schema": { "$ref": "#/entities/JournalEntry" }, "description": "Immutable double-entry accounting journals" },
+    "/bank_reconciliations/{recId}": { "schema": { "$ref": "#/entities/BankReconciliation" }, "description": "Bank reconciliation logs" },
+    "/loans/{loanId}": { "schema": { "$ref": "#/entities/Loan" }, "description": "Member loans and installment schedules" },
+    "/dues/{dueId}": { "schema": { "$ref": "#/entities/MonthlyDue" }, "description": "Monthly member dues tracking" },
+    "/profit_distributions/{distId}": { "schema": { "$ref": "#/entities/ProfitDistribution" }, "description": "Approved profit distribution history" },
+    "/meetings/{meetingId}": { "schema": { "$ref": "#/entities/Meeting" }, "description": "Meetings, attendance, and decisions" },
+    "/notices/{noticeId}": { "schema": { "$ref": "#/entities/Notice" }, "description": "Organization notice board" },
+    "/feedback/{feedbackId}": { "schema": { "$ref": "#/entities/MemberFeedback" }, "description": "Member questions, complaints, and suggestions" },
+    "/audit_logs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Immutable administrative and financial audit logs" }
+  }
+}
